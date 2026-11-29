@@ -118,12 +118,11 @@ def walk_back(s, base, j):
     flat stretch (that is baseline, not shoulder)."""
     steps = 0
     flat = 0
-    start_val = s[j]
     while (j > 0 and steps < 60 and s[j - 1] > base + math.log(1.03)
            and s[j - 1] <= s[j] + 0.02):
         if s[j - 1] >= s[j] - 0.005:
             flat += 1
-            if flat >= 3 and start_val - s[j - 1] > 0.05:
+            if flat >= 3:
                 break
         else:
             flat = 0
@@ -270,7 +269,7 @@ def classify(t_all, v_all):
                                         for a, b in zip(tt, half_post)) / den
                             if slope > 1e-6:
                                 cross = mt + (base + 0.5 * thr_off - my) / slope
-                                low = t[j] - 0.25 * (t[-1] - t[j])
+                                low = max(t[0], t[j] - 0.25 * (t[-1] - t[j]))
                                 if low <= cross < onset:
                                     onset = cross
                     return "sustained_rise", onset
