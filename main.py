@@ -250,27 +250,72 @@ def classify(t_all, v_all):
                 # Rising through the end: the level is still climbing in
                 # the final quarter.  A ramp step, by contrast, has already
                 # settled: its third and fourth quarters sit at one level.
-                if (math.exp(late - early) >= 1.15
-                        and math.exp(late - q3) >= 1.03
-                        and q3 >= early):
+                is_rise = (math.exp(late - early) >= 1.15
+                           and math.exp(late - q3) >= 1.03
+                           and q3 >= early)
+                if not is_rise:
+                    # Rise that finished and plateaued before the end: the
+                    # quarters above both sit on the plateau and look like
+                    # a step.  Tell it apart by the climb itself: a step
+                    # crosses the band between 15% and 85% of the total
+                    # climb within a reading or two, while a rise spends
+                    # several readings and several days inside the band,
+                    # and no single step covers most of the climb.
+                    delta = tail - base
+                    if delta > 0:
+                        lo_b = base + 0.15 * delta
+                        hi_b = base + 0.85 * delta
+                        band = [i for i in range(start, end)
+                                if lo_b < s3[i] < hi_b]
+                        jump_frac = 0.0
+                        for i in range(start, end - 1):
+                            jump_frac = max(jump_frac, s3[i + 1] - s3[i])
+                        jump_frac = jump_frac / delta if delta else 0.0
+                        # The climb must also dominate the post-onset
+                        # span: a step with a slow transition reaches its
+                        # plateau quickly and then sits there, while a
+                        # rise spends a large share of the span climbing.
+                        reach = 1.0
+                        top = base + 0.9 * delta
+                        for i2 in range(j, n):
+                            if s[i2] >= top:
+                                reach = (t[i2] - t[j]) / (t[-1] - t[j]) \
+                                    if t[-1] > t[j] else 1.0
+                                break
+                        if (len(band) >= 3
+                                and t[band[-1]] - t[band[0]] >= max(4.0, 2.0 * med_gap)
+                                and jump_frac < 0.55
+                                and reach >= 0.34
+                                and math.exp(late - early) >= 1.15):
+                            is_rise = True
+                if is_rise:
                     onset = onset_time(t, j)
                     # Very slow rise: the threshold crossing lags the true
                     # foot.  When the segment still opens near the baseline,
-                    # project the post segment's early trend line back to
-                    # the baseline to recover the foot.
+                    # project the climb's trend line back to near the
+                    # baseline to recover the foot.  The fit uses only the
+                    # climb (up to 90% of the total rise), so a plateau
+                    # after the climb cannot dilute the slope.
                     if s3[start] <= base + 1.5 * thr_off and len(post) >= 12:
-                        half_post = post[:max(6, len(post) // 2)]
-                        tt = t[j:j + len(half_post)]
+                        climb_end = len(post)
+                        top = base + 0.9 * (tail - base)
+                        for i2, val in enumerate(post):
+                            if val >= top:
+                                climb_end = i2 + 1
+                                break
+                        fit = post[2:2 + max(6, min(climb_end, len(post) // 2))]
+                        tt = t[j + 2:j + 2 + len(fit)]
                         mt = sum(tt) / len(tt)
-                        my = sum(half_post) / len(half_post)
+                        my = sum(fit) / len(fit)
                         den = sum((a - mt) ** 2 for a in tt)
                         if den > 0:
                             slope = sum((a - mt) * (b - my)
-                                        for a, b in zip(tt, half_post)) / den
+                                        for a, b in zip(tt, fit)) / den
                             if slope > 1e-6:
-                                cross = mt + (base + 0.5 * thr_off - my) / slope
-                                low = max(t[0], t[j] - 0.25 * (t[-1] - t[j]))
-                                if low <= cross < onset:
+                                cross = mt + (base - my) / slope
+                                low = max(t[0], t[j] - 0.5 * (t[-1] - t[j]))
+                                anchor = my + slope * (t[j] - mt)
+                                if low <= cross < onset and abs(anchor - s[j]) <= 0.1:
                                     onset = cross
                     return "sustained_rise", onset
                 return "step_stable", onset_time(t, j)
