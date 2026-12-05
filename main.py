@@ -9,7 +9,7 @@ def classify_series(ts,vs):
  lg=[log(x) for x in vs];sm=[md(lg[max(0,i-1):i+2]) for i in range(n)]
  bs=md([md(lg[max(0,i-2):i+3]) for i in range(12)])
  dg=md(sm[-8:])-bs;pk=max(sm)-bs
- if pk>.3 and pk-dg>.3 and dg<.5*pk:
+ if pk>.3 and pk-dg>.3 and dg<.5*pk and sm[-1]<bs+.5*pk:
   k=next(i for i in range(n) if sm[i]>bs+.3*pk)
   return("spike_recovery",(ts[k-1]+ts[k])/2) if 5<=k<n else("no_change",None)
  if dg<.15:return"no_change",None
